@@ -6,7 +6,7 @@ Erlang Structure adds a native Explorer view for the active Erlang buffer. It re
 
 Use VS Code 1.90 or later. In the Extensions view, open the **…** menu and choose **Install from VSIX…**, then select `erlang-structure.vsix`. You can also run `code --install-extension erlang-structure.vsix`.
 
-Open an Erlang document and expand **Erlang Structure** in Explorer. Symbol discovery uses the document symbol providers already installed in VS Code, such as Erlang Language Platform or pgourlain.erlang. The region tree also works when no provider supplies symbols. Unsaved buffers, untitled documents assigned the Erlang language, and remote document URIs use the same view.
+Open an Erlang document and expand **Erlang Outline** in Explorer. Symbol discovery uses the document symbol providers already installed in VS Code, such as Erlang Language Platform or pgourlain.erlang. The region tree also works when no provider supplies symbols. Unsaved buffers, untitled documents assigned the Erlang language, and remote document URIs use the same view.
 
 Select a symbol or region to navigate to its declaration or marker. Use the disclosure arrow to expand a region without navigating. Navigation uses VS Code's preview option and may reuse an already-open editor. Explorer supplies keyboard navigation and type-to-find. The toolbar includes **Refresh**, **Collapse All**, **Toggle Follow Cursor**, and **Reveal Current Symbol**. Follow Cursor starts enabled and is remembered. Automatic reveal leaves editor focus where it is.
 

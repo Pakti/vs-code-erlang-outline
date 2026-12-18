@@ -10,7 +10,7 @@ async function until<T>(check: () => T | undefined): Promise<T> {
     if (value !== undefined) return value;
     await new Promise(resolve => setTimeout(resolve, 30));
   }
-  throw new Error('Timed out waiting for the Erlang Structure view');
+  throw new Error('Timed out waiting for the Erlang Outline view');
 }
 
 export async function run(): Promise<void> {

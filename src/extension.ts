@@ -155,8 +155,8 @@ export function activate(context: vscode.ExtensionContext) {
     } catch (error) {
       if (request === generation && !disposed) {
         dirty = true;
-        view.message = 'Could not update Erlang Structure. Try Refresh.';
-        output.appendLine('Could not update Erlang Structure: ' + (error instanceof Error ? error.name : 'Unexpected error'));
+        view.message = 'Could not update Erlang Outline. Try Refresh.';
+        output.appendLine('Could not update Erlang Outline: ' + (error instanceof Error ? error.name : 'Unexpected error'));
       }
     } finally {
       inFlight = false;
