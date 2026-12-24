@@ -16,6 +16,7 @@ export interface SourceSymbol {
 }
 
 export interface StructureNode {
+  expandedByDefault?: boolean;
   id: string;
   label: string;
   start: number;

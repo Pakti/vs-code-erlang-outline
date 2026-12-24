@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { makefileOutline } from './makefile';
 import { analyze } from './analysis';
 import { parseRegions } from './regions';
 import { buildStructure, currentNode, StructureNode } from './structure';
@@ -38,6 +39,7 @@ export class StructureProvider implements vscode.TreeDataProvider<StructureNode>
   getTreeItem(node: StructureNode): vscode.TreeItem {
     const item = new vscode.TreeItem(node.label, node.region || node.children.length
       ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+    if (node.expandedByDefault) item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
     item.id = node.id;
     const visibility = node.symbol?.visibility;
     item.iconPath = visibility
@@ -48,7 +50,7 @@ export class StructureProvider implements vscode.TreeDataProvider<StructureNode>
       : visibility === 'exported' ? 'Exported function' : visibility === 'private' ? 'Private function' : undefined;
     item.tooltip = [node.label, node.symbol?.detail, visibilityText, ...node.warnings].filter(Boolean).join('\n');
     item.accessibilityInformation = { label: [node.label, visibilityText].filter(Boolean).join(', ') };
-    item.command = { command: 'erlangStructure.navigate', title: 'Go to declaration', arguments: [node] };
+    if (node.anchor >= 0) item.command = { command: 'erlangStructure.navigate', title: 'Go to declaration', arguments: [node] };
     return item;
   }
   dispose(): void {
@@ -60,11 +62,54 @@ const id = 'erlangStructure';
 const retryDelays = [400, 1200, 3000];
 type ProviderResult = Array<vscode.DocumentSymbol | vscode.SymbolInformation>;
 
+function languageFor(doc?: vscode.TextDocument) {
+  if (doc?.languageId === 'erlang') return 'Erlang';
+  if (doc?.languageId === 'makefile' || (doc?.languageId === 'plaintext'
+      && /^(?:gnuMakefile|makefile|.+\.mk)$/i.test(doc.uri.path.split('/').at(-1) ?? ''))) return 'Makefile';
+  return undefined;
+}
+
+async function erlangOutline(doc: vscode.TextDocument, source: string, current: () => boolean) {
+  const uri = doc.uri.toString();
+  let symbols: ProviderResult | undefined;
+  let failed = false;
+  try {
+    symbols = await vscode.commands.executeCommand<ProviderResult>('vscode.executeDocumentSymbolProvider', doc.uri);
+  } catch {
+    failed = true;
+  }
+  if (!current()) return;
+  const diagnostics = new Set<string>();
+  const analysis = analyze(source);
+  const regions = parseRegions(source);
+  for (const warning of regions.warnings) diagnostics.add('Line ' + (warning.line + 1) + ': ' + warning.message);
+  const nodes = buildStructure(uri, normalize(doc, symbols ?? [], analysis, message => diagnostics.add(message)), regions.roots);
+
+  function warn(nodes: StructureNode[], document: vscode.TextDocument): void {
+    for (const node of nodes) {
+      for (const warning of node.warnings) {
+        diagnostics.add('Line ' + (document.positionAt(node.anchor).line + 1) + ': ' + warning);
+      }
+      if (node.symbol?.visibility === 'unknown') {
+        diagnostics.add('Export analysis could not resolve all visibility from this buffer.');
+      }
+      warn(node.children, document);
+    }
+  }
+  warn(nodes, doc);
+  const status = failed ? 'Erlang symbol provider failed. Try Refresh.'
+    : !symbols?.length ? 'No symbols returned. Check your Erlang symbol provider or try Refresh.' : undefined;
+  if (status) diagnostics.add(status);
+  const warnings = [...diagnostics].join('\n');
+  return { nodes, warnings, status };
+}
+
 export function activate(context: vscode.ExtensionContext) {
   const provider = new StructureProvider();
   const view = vscode.window.createTreeView(id, { treeDataProvider: provider, showCollapseAll: true });
   const output = vscode.window.createOutputChannel('Erlang Structure');
   let active = vscode.window.activeTextEditor;
+  let language = languageFor(active?.document);
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight = false;
@@ -77,7 +122,7 @@ export function activate(context: vscode.ExtensionContext) {
   let lastWarning = '';
 
   function document(): vscode.TextDocument | undefined {
-    return active?.document.languageId === 'erlang' ? active.document : undefined;
+    return language ? active?.document : undefined;
   }
   function isCurrent(node: StructureNode): boolean {
     const doc = document();
@@ -106,44 +151,22 @@ export function activate(context: vscode.ExtensionContext) {
   }
   async function rebuild(): Promise<void> {
     const doc = document();
-    if (inFlight || !due || !doc || !view.visible || disposed) return;
+    if ((inFlight && language !== 'Makefile') || !due || !doc || !view.visible || disposed) return;
     const uri = doc.uri.toString();
     const version = doc.version;
     const request = generation;
     const source = doc.getText();
     due = false;
-    inFlight = true;
+    const asynchronous = language === 'Erlang';
+    if (asynchronous) inFlight = true;
     try {
-      let symbols: ProviderResult | undefined;
-      let failed = false;
-      try {
-        symbols = await vscode.commands.executeCommand<ProviderResult>('vscode.executeDocumentSymbolProvider', doc.uri);
-      } catch {
-        failed = true;
-      }
-      if (disposed || !view.visible || request !== generation || doc !== document() || version !== doc.version) return;
-      const diagnostics = new Set<string>();
-      const analysis = analyze(source);
-      const regions = parseRegions(source);
-      for (const warning of regions.warnings) diagnostics.add('Line ' + (warning.line + 1) + ': ' + warning.message);
-      const nodes = buildStructure(uri, normalize(doc, symbols ?? [], analysis, message => diagnostics.add(message)), regions.roots);
-
-      function warn(nodes: StructureNode[], document: vscode.TextDocument): void {
-        for (const node of nodes) {
-          for (const warning of node.warnings) {
-            diagnostics.add('Line ' + (document.positionAt(node.anchor).line + 1) + ': ' + warning);
-          }
-          if (node.symbol?.visibility === 'unknown') {
-            diagnostics.add('Export analysis could not resolve all visibility from this buffer.');
-          }
-          warn(node.children, document);
-        }
-      }
-      warn(nodes, doc);
-      const status = failed ? 'Erlang symbol provider failed. Try Refresh.'
-        : !symbols?.length ? 'No symbols returned. Check your Erlang symbol provider or try Refresh.' : undefined;
-      if (status) diagnostics.add(status);
-      const warnings = [...diagnostics].join('\n');
+      const current = () => !disposed && view.visible && request === generation
+        && doc === document() && version === doc.version;
+      const outline = language === 'Makefile'
+        ? { nodes: makefileOutline(uri, source), warnings: '', status: undefined }
+        : await erlangOutline(doc, source, current);
+      if (!outline || !current()) return;
+      const { nodes, warnings, status } = outline;
       if (warnings && warnings !== lastWarning) output.appendLine(warnings);
       lastWarning = warnings;
       result = { uri, version };
@@ -155,21 +178,24 @@ export function activate(context: vscode.ExtensionContext) {
     } catch (error) {
       if (request === generation && !disposed) {
         dirty = true;
-        view.message = 'Could not update Erlang Outline. Try Refresh.';
-        output.appendLine('Could not update Erlang Outline: ' + (error instanceof Error ? error.name : 'Unexpected error'));
+        view.message = 'Could not update ' + view.title + '. Try Refresh.';
+        output.appendLine('Could not update ' + view.title + ': ' + (error instanceof Error ? error.name : 'Unexpected error'));
       }
     } finally {
-      inFlight = false;
+      if (asynchronous) inFlight = false;
       if (due) void rebuild();
     }
   }
   function switchEditor(editor: vscode.TextEditor | undefined): void {
     const previous = document();
+    const previousLanguage = language;
     active = editor;
+    language = languageFor(active?.document);
+    if (language) view.title = language + ' Outline';
     const next = document();
     view.description = next?.uri.path.split('/').at(-1);
     void vscode.commands.executeCommand('setContext', id + '.hasDocument', !!next);
-    if (previous !== next || !result) {
+    if (previousLanguage !== language || previous !== next || !result) {
       result = undefined;
       view.message = undefined;
       lastWarning = '';
@@ -181,6 +207,9 @@ export function activate(context: vscode.ExtensionContext) {
     dispose() { disposed = true; clearTimeout(timer); },
   },
   vscode.window.onDidChangeActiveTextEditor(switchEditor),
+  vscode.workspace.onDidOpenTextDocument(doc => {
+    if (doc === active?.document) switchEditor(active);
+  }),
   vscode.workspace.onDidChangeTextDocument(event => {
     if (event.document === document() && event.contentChanges.length) invalidate(250);
   }),
@@ -212,5 +241,5 @@ export function activate(context: vscode.ExtensionContext) {
   }));
   if (!follow) view.badge = { value: 0, tooltip: 'Follow Cursor is off' };
   switchEditor(active);
-  return { provider };
+  return { provider, view };
 }

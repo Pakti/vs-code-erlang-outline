@@ -1,6 +1,6 @@
 # Erlang Structure
 
-Erlang Structure adds a native Explorer view for the active Erlang buffer. It respects source order, groups declarations by explicit region markers, and colors the same function glyph differently for exported, private, and unresolved functions.
+The Explorer view follows the active editor and hides for unsupported languages. For Erlang, it respects source order, groups declarations by explicit region markers, and colors the same function glyph differently for exported, private, and unresolved functions.
 
 ## Install and use
 
@@ -9,6 +9,12 @@ Use VS Code 1.90 or later. In the Extensions view, open the **…** menu and cho
 Open an Erlang document and expand **Erlang Outline** in Explorer. Symbol discovery uses the document symbol providers already installed in VS Code, such as Erlang Language Platform or pgourlain.erlang. The region tree also works when no provider supplies symbols. Unsaved buffers, untitled documents assigned the Erlang language, and remote document URIs use the same view.
 
 Select a symbol or region to navigate to its declaration or marker. Use the disclosure arrow to expand a region without navigating. Navigation uses VS Code's preview option and may reuse an already-open editor. Explorer supplies keyboard navigation and type-to-find. The toolbar includes **Refresh**, **Collapse All**, **Toggle Follow Cursor**, and **Reveal Current Symbol**. Follow Cursor starts enabled and is remembered. Automatic reveal leaves editor focus where it is.
+
+## Makefile Outline
+
+Open a Makefile, GNUmakefile, or `.mk` file in Makefile mode. Expand **Variables** to browse assignments and multiline definitions. The **Targets** group starts expanded and lists rules in source order. Each group collapses independently. Empty groups are hidden. Select a name to jump to its definition. The outline reads the current buffer without running Make, expanding macros, or loading includes. Repeated assignments appear separately. A `.PHONY` declaration does not add duplicate targets.
+
+Start rule headers in column one for the outline to recognize them. Variable assignments may be indented. The parser uses the first character of a literal `.RECIPEPREFIX` value (for example, `.RECIPEPREFIX = _`) for subsequent recipes. An empty assignment restores the default tab.
 
 ## Region markers
 

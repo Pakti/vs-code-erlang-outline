@@ -15,9 +15,9 @@ async function until<T>(check: () => T | undefined): Promise<T> {
 
 export async function run(): Promise<void> {
   const commands = 'erlangStructure.';
-  const extension = vscode.extensions.getExtension<{ provider: StructureProvider }>('Pakti.erlang-structure');
+  const extension = vscode.extensions.getExtension<{ provider: StructureProvider; view: vscode.TreeView<StructureNode> }>('Pakti.erlang-structure');
   assert.ok(extension);
-  const { provider } = await extension.activate();
+  const { provider, view } = await extension.activate();
   const document = await vscode.workspace.openTextDocument({
     language: 'erlang',
     content: ['-export([z/0]).', 'z() -> ok.', '%% region -- Group', 'a() -> ok.', '%% endregion -- Group', 'm() -> ok.'].join('\n'),
@@ -88,9 +88,19 @@ export async function run(): Promise<void> {
     const started = new Promise<void>(resolve => { requested = resolve; });
     await vscode.commands.executeCommand(commands + 'refresh');
     await started;
+    const make = await vscode.workspace.openTextDocument({ language: 'makefile', content: 'CC := gcc\nall:\n' });
+    await vscode.window.showTextDocument(make);
+    await until(() => provider.roots[1]?.children[0]?.label === 'all' ? true : undefined);
+    assert.equal(view.title, 'Makefile Outline');
+    assert.equal(provider.roots[0].children[0].label, 'CC');
+    const targets = provider.getTreeItem(provider.roots[1]);
+    assert.equal(targets.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
+    assert.equal(targets.command, undefined);
+    await vscode.commands.executeCommand(commands + 'navigate', provider.roots[1].children[0]);
+    assert.equal(make.getText(vscode.window.activeTextEditor?.selection), 'all');
     const plain = await vscode.workspace.openTextDocument({ language: 'plaintext', content: 'plain' });
     await vscode.window.showTextDocument(plain);
-    await until(() => provider.roots.length === 0 ? true : undefined);
+    await until(() => provider.roots.length === 0 && !view.visible ? true : undefined);
     finishRequest();
     defer = undefined;
     requested = undefined;
@@ -98,6 +108,7 @@ export async function run(): Promise<void> {
     assert.equal(provider.roots.length, 0, 'A stale request must not repopulate the tree');
     await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside });
     const restored = await until<StructureNode>(() => provider.roots[0]);
+    assert.equal(view.title, 'Erlang Outline');
     assert.equal(restored.id, id);
     await vscode.commands.executeCommand(commands + 'reveal');
     assert.equal(vscode.window.activeTextEditor?.document, document);

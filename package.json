@@ -1,8 +1,8 @@
 {
   "name": "erlang-structure",
   "displayName": "Erlang Structure",
-  "description": "Source-ordered Erlang symbols and explicit regions in Explorer.",
-  "version": "0.1.0",
+  "description": "Active editor outlines for Erlang and Makefiles in Explorer.",
+  "version": "0.2.2",
   "publisher": "Pakti",
   "repository": {
     "type": "git",
@@ -29,17 +29,11 @@
       "explorer": [
         {
           "id": "erlangStructure",
-          "name": "Erlang Outline"
+          "name": "Structure Outline",
+          "when": "erlangStructure.hasDocument"
         }
       ]
     },
-    "viewsWelcome": [
-      {
-        "view": "erlangStructure",
-        "contents": "Open an Erlang document to see its structure.",
-        "when": "!erlangStructure.hasDocument"
-      }
-    ],
     "commands": [
       {
         "command": "erlangStructure.refresh",
@@ -132,5 +126,10 @@
     "eslint": "9.39.5",
     "typescript": "5.9.3",
     "typescript-eslint": "8.73.0"
-  }
+  },
+  "activationEvents": [
+    "onLanguage:erlang",
+    "onLanguage:makefile",
+    "onStartupFinished"
+  ]
 }
